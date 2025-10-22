@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="de">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Karteikarten erstellen</title>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: rgb(10, 9, 45);
+        }
+
+        h1 {
+            position: absolute;
+            color: white;
+            font-size: 20px;
+            left: 100px;
+        }
+
+        .cards-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 25px;
+            padding-bottom: 100px;
+            flex: 1;
+        }
+
+        .card {
+            width: 350px;
+            height: 320px;
+            perspective: 1000px;
+            cursor: pointer;
+        }
+
+        .inner {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            transition: transform 0.8s;
+            transform-style: preserve-3d;
+        }
+
+        .card.flipped .inner {
+            transform: rotateY(180deg);
+        }
+
+        .front,
+        .back {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            border-radius: 16px;
+            background-color: rgb(38, 89, 206);
+            box-shadow: rgba(0, 0, 0, 0.35) 0px 5px 15px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-start;
+            padding-top: 15px;
+            box-sizing: border-box;
+            transition: background-color 0.3s;
+        }
+
+        .front.drag-over,
+        .back.drag-over {
+            background-color: rgb(60, 110, 230);
+        }
+
+        .back {
+            transform: rotateY(180deg);
+        }
+
+        input[type="text"] {
+            width: 80%;
+            background-color: white;
+            color: rgb(38, 89, 206);
+            border-radius: 10px;
+            border: none;
+            text-align: center;
+            font-size: 18px;
+            padding: 8px;
+            margin-bottom: 10px;
+        }
+
+        input[type="file"] {
+            display: none;
+        }
+
+        label.upload-label {
+            background-color: rgb(255, 255, 255);
+            color: rgb(25, 60, 170);
+            border-radius: 10px;
+            padding: 6px 12px;
+            font-size: 14px;
+            cursor: pointer;
+            margin-bottom: 8px;
+        }
+
+        .image-preview {
+            max-width: 80%;
+            max-height: 120px;
+            margin-top: 5px;
+            border-radius: 10px;
+            object-fit: contain;
+            background-color: white;
+            display: none;
+        }
+
+        .bottom-bar {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            right: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .plus {
+            width: 50px;
+            height: 50px;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+
+        .plus:hover {
+            transform: scale(1.1);
+        }
+
+        .save-btn {
+            background-color: white;
+            color: rgb(38, 89, 206);
+            border: none;
+            border-radius: 14px;
+            padding: 10px 20px;
+            font-size: 16px;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+
+        .save-btn:hover {
+            background-color: rgb(230, 230, 255);
+        }
+    </style>
+</head>
+
+<body>
+    <h1>Neues Lern-Set erstellen</h1> <br><br><br><br><br>
+
+    <div class="cards-container" id="cardsContainer"></div>
+
+    <div class="bottom-bar">
+        <img src="plus.png" alt="Neue Karte" class="plus" id="addCardBtn">
+        <button class="save-btn" onclick="saveAllCards()">💾 Lern-Set speichern</button>
+    </div>
+
+    <script>
+        const cardsContainer = document.getElementById('cardsContainer');
+        const addCardBtn = document.getElementById('addCardBtn');
+
+        addCardBtn.addEventListener('click', () => createNewCard());
+
+        function createNewCard(frontValue = "", backValue = "", frontImg = "", backImg = "") {
+            const card = document.createElement('div');
+            card.classList.add('card');
+            card.innerHTML = `
+        <div class="inner">
+          <div class="front">
+            <p>Vorderseite (Frage)</p>
+            <input type="text" placeholder="Begriff oder Frage..." value="${frontValue || ''}" onclick="event.stopPropagation()">
+            <label class="upload-label" onclick="event.stopPropagation()">
+              📷 Bild wählen
+              <input type="file" accept="image/*" onchange="previewImage(event, this)">
+            </label>
+            <img src="${frontImg}" class="image-preview" style="${frontImg ? 'display:block;' : 'display:none;'}">
+          </div>
+          <div class="back">
+            <p>Rückseite (Antwort)</p>
+            <input type="text" placeholder="Antwort..." value="${backValue || ''}" onclick="event.stopPropagation()">
+            <label class="upload-label" onclick="event.stopPropagation()">
+              📷 Bild wählen
+              <input type="file" accept="image/*" onchange="previewImage(event, this)">
+            </label>
+            <img src="${backImg}" class="image-preview" style="${backImg ? 'display:block;' : 'display:none;'}">
+          </div>
+        </div>
+      `;
+
+            card.addEventListener('click', () => card.classList.toggle('flipped'));
+            card.addEventListener('paste', handlePasteEvent);
+
+            const sides = card.querySelectorAll('.front, .back');
+            sides.forEach(side => {
+                side.addEventListener('dragover', (e) => {
+                    e.preventDefault();
+                    side.classList.add('drag-over');
+                });
+
+                side.addEventListener('dragleave', () => side.classList.remove('drag-over'));
+
+                side.addEventListener('drop', async (e) => {
+                    e.preventDefault();
+                    side.classList.remove('drag-over');
+                    const file = e.dataTransfer.files[0];
+                    if (file && file.type.startsWith('image/')) {
+                        handleImageFile(file, side);
+                        return;
+                    }
+                    const url = e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain');
+                    if (url && (url.startsWith('http://') || url.startsWith('https://'))) {
+                        const base64 = await convertImageUrlToBase64(url);
+                        const img = side.querySelector('.image-preview');
+                        img.src = base64;
+                        img.style.display = 'block';
+                    }
+                });
+            });
+
+            cardsContainer.appendChild(card);
+        }
+
+        function handleImageFile(file, side) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const img = side.querySelector('.image-preview');
+                img.src = e.target.result;
+                img.style.display = 'block';
+            };
+            reader.readAsDataURL(file);
+        }
+
+        async function convertImageUrlToBase64(url) {
+            try {
+                const response = await fetch(url);
+                const blob = await response.blob();
+                return await new Promise(resolve => {
+                    const reader = new FileReader();
+                    reader.onloadend = () => resolve(reader.result);
+                    reader.readAsDataURL(blob);
+                });
+            } catch {
+                return url; // Fallback, falls CORS blockiert
+            }
+        }
+
+        function handlePasteEvent(event) {
+            const items = event.clipboardData.items;
+            for (const item of items) {
+                if (item.type.startsWith('image/')) {
+                    const file = item.getAsFile();
+                    const side = event.target.closest('.front, .back');
+                    if (side) handleImageFile(file, side);
+                }
+            }
+        }
+
+        function previewImage(event, input) {
+            const file = input.files[0];
+            if (file) {
+                const side = input.closest('.front, .back');
+                handleImageFile(file, side);
+            }
+        }
+
+        window.onload = async () => {
+            const activeSet = localStorage.getItem('activeSet');
+            const allSets = JSON.parse(localStorage.getItem('sets')) || [];
+            const selected = allSets.find(s => s.name === activeSet);
+
+            if (selected) {
+                selected.cards.forEach(c => createNewCard(c.front, c.back, c.frontImg, c.backImg));
+            } else {
+                createNewCard();
+            }
+        };
+
+        async function saveAllCards() {
+            const cards = [];
+            document.querySelectorAll('.card').forEach(card => {
+                const front = card.querySelector('.front input[type="text"]').value.trim();
+                const back = card.querySelector('.back input[type="text"]').value.trim();
+                const frontImg = card.querySelector('.front .image-preview').src || "";
+                const backImg = card.querySelector('.back .image-preview').src || "";
+                if (front || back || frontImg || backImg) cards.push({ front, back, frontImg, backImg });
+            });
+
+            if (cards.length === 0) {
+                alert("Keine Karten vorhanden!");
+                return;
+            }
+
+            let setName = localStorage.getItem('activeSet');
+            if (!setName) {
+                setName = prompt("Wie soll dein Lern-Set heißen?");
+                if (!setName) return;
+            }
+
+            const allSets = JSON.parse(localStorage.getItem('sets')) || [];
+            const existingIndex = allSets.findIndex(s => s.name === setName);
+
+            if (existingIndex >= 0) {
+                if (!confirm(`Set "${setName}" überschreiben?`)) return;
+                allSets[existingIndex] = { name: setName, cards };
+            } else {
+                allSets.push({ name: setName, cards });
+            }
+
+            localStorage.setItem('sets', JSON.stringify(allSets));
+            localStorage.setItem('activeSet', setName);
+            alert(`Lern-Set "${setName}" wurde gespeichert!`);
+            window.location.href = "index.html";
+        }
+    </script>
+</body>
+
+</html>
